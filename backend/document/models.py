@@ -35,7 +35,7 @@ class DocumentChunk(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
-        return f"{self.content[0:10]}-{self.chunk_number}"
+        return f"{self.document.title[0:15]}-{self.chunk_number}"
 
 STATUS_CHOICES = [
     ('C', 'Created'),

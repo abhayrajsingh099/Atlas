@@ -2,6 +2,7 @@ import time, uuid
 from django.core.files.storage import default_storage
 
 
+# FFix: S3 upload latency is high
 def validate_pdf_and_return_filePath(pdf_file) -> dict:
     info = {'file_path':'', 'errors':''}
 

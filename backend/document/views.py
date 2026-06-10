@@ -20,14 +20,11 @@ def upload_document(request):
 
     pdf = request.FILES.get('file')
 
-    # validate, save file to S3, get file path
     pdfFile = validate_pdf_and_return_filePath(pdf)
     if not pdfFile['file_path']:
         return Response({'errors':pdfFile['errors']}, status=status.HTTP_400_BAD_REQUEST)
 
-
-# Future Fix:- may inconsistent behaviour(due to system failure) b/w aws doc saving, (document,job creation)
-    #Create document object
+    # FFix:- may inconsistent behaviour(due to system failure) b/w aws doc saving, (document,job creation)
     with transaction.atomic():
         document = Document.objects.create(
             user=request.user,
@@ -35,18 +32,15 @@ def upload_document(request):
             s3_key=pdfFile['file_path'],
             file_size=pdf.size
         )
-        #create job
         job = ProcessingJob.objects.create(document=document)
 
-    # push task to celery
-    process_document.delay()
+    process_document.delay(job.id)
 
     response = {
         "Status":"Pdf received and job created",
         "job_id":job.id
     }
 
-    #return
     return Response({"info":response}, status=status.HTTP_202_ACCEPTED)
 
 @api_view(['GET'])
