@@ -1,4 +1,6 @@
 import pymupdf
+import os
+from google import genai
 from celery import shared_task
 
 from django.core.files.storage import default_storage
@@ -16,9 +18,8 @@ def process_document(job_id):
         return "Job Not Found"
 
     try:
-        # FF:- add "in progress" in model
-        job.status = "Q"
-        job.save()
+        job.status = "P"
+        job.save(update_fields=["status"])
 
         pdf_path = job.document.s3_key
 
@@ -31,31 +32,64 @@ def process_document(job_id):
             full_text += page.get_text()
         doc.close()
 
-        chunkText(full_text, job.document)
+        chunks = chunkText(full_text)
+
+        embeddings = generate_embeddings(chunks)
+
+        if len(chunks) != len(embeddings):
+            raise Exception("Embedding count mismatch")
+
+        document_chunks = []
+        for i, (chunk, embedding) in enumerate(
+            zip(chunks, embeddings)
+        ):
+            document_chunks.append(
+                DocumentChunk(
+                    document=job.document,
+                    content=chunk,
+                    page_number=1,
+                    chunk_number=i,
+                    embedding=embedding
+                )
+            )
+
+        DocumentChunk.objects.bulk_create(
+            document_chunks
+        )
+
 
         job.status = "S"
-        job.save()
+        job.save(update_fields=["status"])
     except Exception as e:
         job.status = "F"
         job.error = str(e)
-        job.save()
+        job.save(update_fields=["status"])
         return "Failed"
 
     return "Success"
 
-def chunkText(fullText, document):
+def chunkText(text: str):
+    chunks = []
     i = 0
-    chunkNumber = 1
-    while i < len(fullText):
-        chunk = fullText[i:i+500] if i == 0 else fullText[i-100:i+500]
+    while i < len(text):
+        chunks.append(text[i:i+500] if i == 0 else text[i-100:i+500])
         i += 500
+    return chunks
 
-        #FFix: document object creation can be batch Insertion as well to reduce no. of queries
-        DocumentChunk.objects.create(
-            document=document,
-            content=chunk,
-            page_number=0,
-            chunk_number=chunkNumber,
-        )
-        chunkNumber += 1
+def generate_embeddings(chunks: list[str]):
+    client = genai.Client(
+        api_key=os.getenv("GEMINI_API_KEY")
+    )
+    response = client.models.embed_content(
+        model="models/gemini-embedding-2",
+        contents=[
+            {"parts": [{"text": chunk}]}
+            for chunk in chunks
+        ]
+    )
+
+    return [
+        embedding.values
+        for embedding in response.embeddings
+    ]
 

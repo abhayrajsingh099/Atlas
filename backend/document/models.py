@@ -4,6 +4,7 @@
 
 from django.db import models
 from django.conf import settings
+from pgvector.django import VectorField
 
 class Document(models.Model):
     user = models.ForeignKey(
@@ -29,7 +30,7 @@ class DocumentChunk(models.Model):
     )
 
     content = models.TextField()
-    # embedding = models.
+    embedding = VectorField(dimensions=3072, null=True, blank=True)
     page_number = models.IntegerField()
     chunk_number = models.IntegerField()
     created_at = models.DateTimeField(auto_now_add=True)
@@ -40,6 +41,7 @@ class DocumentChunk(models.Model):
 STATUS_CHOICES = [
     ('C', 'Created'),
     ('Q', 'Queued'),
+    ('P', 'Processing'),
     ('S', 'Success'),
     ('F', 'Failed'),
 ]
